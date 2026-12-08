@@ -1,0 +1,1 @@
+"""Signing Suite backend - web code signing for Windows executables."""

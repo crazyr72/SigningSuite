@@ -1,0 +1,35 @@
+# ============================================================
+# Caddy site block for Signing Suite
+# Add this to /share/Container/caddy-config/Caddyfile on the QNAP.
+# sign.fergusons.club is proxied to the signing-suite container on localhost:8030.
+# TLS is terminated by Caddy; the backend sees plain HTTP.
+# ============================================================
+
+sign.fergusons.club {
+    encode zstd gzip
+
+    # Security headers applied to every response.
+    header X-Content-Type-Options "nosniff"
+    header X-Frame-Options "DENY"
+    header Referrer-Policy "strict-origin-when-cross-origin"
+    header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none';"
+
+    # Hashed bundles can be cached hard; every document revalidates.
+    @document not path /assets/* /api/*
+    header @document Cache-Control "no-cache, must-revalidate"
+
+    @asset path /assets/*
+    header @asset Cache-Control "public, max-age=31536000, immutable"
+
+    # The SPA calls /api for all backend routes.
+    handle_path /api/* {
+        reverse_proxy http://localhost:8030
+    }
+
+    # Everything else is the single-page app.
+    handle {
+        reverse_proxy http://localhost:8030
+    }
+
+    header Strict-Transport-Security "max-age=31536000"
+}

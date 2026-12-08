@@ -1,0 +1,32 @@
+# ============================================================
+# Signing Suite - Docker Compose for QNAP deployment
+# Run: docker-compose up -d
+# ============================================================
+
+version: "3.8"
+
+services:
+  signingsuite:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: signingsuite
+    restart: unless-stopped
+    ports:
+      - "8030:8030"
+    environment:
+      - SIGNINGSUITE_JWT_SECRET=${SIGNINGSUITE_JWT_SECRET}
+      - SIGNINGSUITE_ADMIN_USERNAME=${SIGNINGSUITE_ADMIN_USERNAME}
+      - SIGNINGSUITE_ADMIN_PASSWORD=${SIGNINGSUITE_ADMIN_PASSWORD}
+      - SIGNINGSUITE_DATA_DIR=/app/storage
+      - SIGNINGSUITE_HTTPS=1
+      - SIGNINGSUITE_AUTO_RESTART=0
+    volumes:
+      # Bind mount to QNAP shared storage for easy backups and access
+      - ${SIGNINGSUITE_HOST_STORAGE:-/share/CACHEDEV1_DATA/signingsuite/storage}:/app/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8030/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 15s
+      retries: 3
