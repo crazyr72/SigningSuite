@@ -60,6 +60,22 @@ export default function SignPage() {
     formData.append("password", password);
     if (timestampUrl) formData.append("timestamp_url", timestampUrl);
     formData.append("output_folder", outputMode);
+
+    try {
+      const response = await signFiles(formData);
+      setSuccess(response.data.summary || "Signing complete.");
+      setResults(response.data.files || []);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Signing failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownload = (name) => {
+    window.location.href = downloadSignedFile(name);
+  };
+
   return (
     <Container>
       <Row className="mb-4">
@@ -203,18 +219,3 @@ export default function SignPage() {
     </Container>
   );
 }
-
-    try {
-      const response = await signFiles(formData);
-      setSuccess(response.data.summary || "Signing complete.");
-      setResults(response.data.files || []);
-    } catch (err) {
-      setError(err.response?.data?.detail || "Signing failed.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDownload = (name) => {
-    window.location.href = downloadSignedFile(name);
-  };

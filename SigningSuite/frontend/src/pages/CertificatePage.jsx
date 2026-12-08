@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import {
   Container, Row, Col, Card, Form, Button, Table, Alert,
   Modal, Tab, Spinner,
@@ -96,6 +96,38 @@ export default function CertificatePage() {
       setError(err.response?.data?.detail || "Failed to import certificate.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownload = (name) => {
+    window.location.href = downloadCertificate(name);
+  };
+
+  const handleDelete = async (name) => {
+    if (!window.confirm("Delete this certificate and its .crt/.key files?")) return;
+    try {
+      await deleteCertificate(name);
+      await fetchCertificates();
+      setSuccess("Certificate deleted.");
+    } catch (err) {
+      setError("Failed to delete certificate.");
+    }
+  };
+
+  return (
+    <Container>
+      <Row className="mb-4">
+        <Col>
+          <h2>Certificates</h2>
+          <p className="text-muted">
+            Create a self-signed code-signing certificate, or import a .pfx you already own.
+          </p>
+        </Col>
+      </Row>
+
+      {error && <Alert variant="danger" dismissible onClose={() => setError(null)}>{error}</Alert>}
+      {success && <Alert variant="success" dismissible onClose={() => setSuccess(null)}>{success}</Alert>}
+
       <div className="mt-3">
         <div className="mb-3">
           <Button onClick={() => setActiveTab("create")} className={`btn ${activeTab === "create" ? "btn-primary" : "btn-outline-primary"} me-2`}>
@@ -209,14 +241,7 @@ export default function CertificatePage() {
             </Card.Body>
           </Card>
         )}
-    }
-  };
 
-  const handleDownload = (name) => {
-    window.location.href = downloadCertificate(name);
-  };
-
-  const handleDelete = async (name) => {
         {activeTab === "import" && (
           <Card className="mt-3">
             <Card.Body>
@@ -313,26 +338,3 @@ export default function CertificatePage() {
     </Container>
   );
 }
-    if (!window.confirm("Delete this certificate and its .crt/.key files?")) return;
-    try {
-      await deleteCertificate(name);
-      await fetchCertificates();
-      setSuccess("Certificate deleted.");
-    } catch (err) {
-      setError("Failed to delete certificate.");
-    }
-  };
-
-  return (
-    <Container>
-      <Row className="mb-4">
-        <Col>
-          <h2>Certificates</h2>
-          <p className="text-muted">
-            Create a self-signed code-signing certificate, or import a .pfx you already own.
-          </p>
-        </Col>
-      </Row>
-
-      {error && <Alert variant="danger" dismissible onClose={() => setError(null)}>{error}</Alert>}
-      {success && <Alert variant="success" dismissible onClose={() => setSuccess(null)}>{success}</Alert>}

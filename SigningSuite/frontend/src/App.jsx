@@ -1,10 +1,4 @@
-import { useState } from "react";
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  Link,
-} from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
 import { Navbar, Container, Button, Nav } from "react-bootstrap";
 import CertificatePage from "./pages/CertificatePage";
 import SignPage from "./pages/SignPage";
@@ -12,7 +6,7 @@ import VerifyPage from "./pages/VerifyPage";
 
 export default function App() {
   return (
-    <Router>
+    <>
       <Navbar bg="dark" variant="dark" expand="lg">
         <Container>
           <Navbar.Brand as={Link} to="/">
@@ -59,6 +53,6 @@ export default function App() {
           } />
         </Routes>
       </Container>
-    </Router>
+    </>
   );
 }
