@@ -7,7 +7,9 @@ whether the file is signed, not whether Windows would report it as trusted.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Sequence
 
@@ -15,6 +17,47 @@ from . import backends
 from .backends import SigningError
 
 ProgressCallback = Callable[[str], None]
+
+# osslsigncode prints names as "/CN=Name/O=Org/C=CA". A new attribute starts at a
+# slash that is followed by "KEY=", so slashes inside a value are left alone.
+_NAME_SEPARATOR = re.compile(r"/(?=[A-Za-z][A-Za-z0-9.]*=)")
+
+
+def format_name(name: str) -> str:
+    """Return a certificate name as ``CN=Name, O=Org, C=CA``.
+
+    Anything that is not in the ``/KEY=value/KEY=value`` form is returned unchanged.
+    """
+
+    text = (name or "").strip()
+
+    if not text.startswith("/"):
+        return text
+
+    parts = [part.strip() for part in _NAME_SEPARATOR.split(text[1:]) if part.strip()]
+
+    return ", ".join(parts)
+
+
+def format_date(value: str) -> str:
+    """Return an osslsigncode date such as ``Dec  8 21:22:40 2026 GMT`` as ``2026-12-08 21:22 UTC``.
+
+    The value is returned unchanged when it cannot be understood.
+    """
+
+    text = " ".join((value or "").split())
+
+    if not text:
+        return ""
+
+    cleaned = text[:-4] if text.upper().endswith(" GMT") else text
+
+    try:
+        parsed = datetime.strptime(cleaned, "%b %d %H:%M:%S %Y")
+    except ValueError:
+        return text
+
+    return parsed.strftime("%Y-%m-%d %H:%M UTC")
 
 
 @dataclass(frozen=True)
@@ -72,10 +115,10 @@ def verify_files(
                 file_path=path,
                 signed=parsed["signed"],
                 status=parsed["status"],
-                subject=parsed["subject"],
-                issuer=parsed["issuer"] or parsed["subject"],
-                not_before=parsed["not_before"],
-                not_after=parsed["not_after"],
+                subject=format_name(parsed["subject"]),
+                issuer=format_name(parsed["issuer"] or parsed["subject"]),
+                not_before=format_date(parsed["not_before"]),
+                not_after=format_date(parsed["not_after"]),
             )
         )
 
