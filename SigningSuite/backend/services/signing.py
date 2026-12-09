@@ -111,18 +111,20 @@ def _sign_one_at_a_time(
 
     for source in sources:
         destination = _destination(source, output_directory)
+        tool_output = destination.with_name(
+            ".%s-%s.signing%s" % (destination.stem, request.request_id, destination.suffix)
+        )
 
         try:
-            if destination != source:
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, destination)
-
+            # osslsigncode requires distinct input and output paths. Keep the
+            # destination untouched until a complete signed file is available.
+            destination.parent.mkdir(parents=True, exist_ok=True)
             command = backends.build_osslsigncode_sign_command(
                 backend.executable,
                 request.pfx_path,
                 request.password,
-                destination,
-                destination,
+                source,
+                tool_output,
                 request.hash_algorithm,
                 request.timestamp_url,
             )
@@ -131,7 +133,13 @@ def _sign_one_at_a_time(
             if completed.returncode != 0:
                 raise SigningError(backends.describe_failure(completed))
 
+            tool_output.replace(destination)
+
         except (SigningError, OSError) as error:
+            try:
+                tool_output.unlink(missing_ok=True)
+            except OSError:
+                pass
             results.append(SigningResult(source, None, False, str(error)))
             _report(progress, "Failed %s: %s" % (source.name, error))
         else:

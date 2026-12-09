@@ -277,6 +277,33 @@ def load_bundle(pfx_path: Path | str, password: str | None = None) -> Certificat
     )
 
 
+def load_public_bundle(
+    certificate_path: Path | str,
+    pfx_path: Path | str | None = None,
+) -> CertificateBundle:
+    """Describe a public PEM certificate without requiring the PFX password."""
+
+    path = Path(certificate_path)
+    try:
+        certificate = x509.load_pem_x509_certificate(path.read_bytes())
+    except (OSError, ValueError) as error:
+        raise CertificateError(
+            "%s could not be opened as a PEM certificate. (%s)" % (path.name, error)
+        ) from error
+
+    return CertificateBundle(
+        subject=certificate_subject(certificate),
+        common_name=certificate_common_name(certificate),
+        thumbprint=certificate_thumbprint(certificate),
+        fingerprint=certificate_fingerprint(certificate),
+        not_valid_before=certificate.not_valid_before_utc,
+        not_valid_after=certificate.not_valid_after_utc,
+        serial_number=format(certificate.serial_number, "X"),
+        pfx_path=Path(pfx_path) if pfx_path else None,
+        certificate_path=path,
+    )
+
+
 def export_public_certificate(
     pfx_path: Path | str,
     password: str | None,

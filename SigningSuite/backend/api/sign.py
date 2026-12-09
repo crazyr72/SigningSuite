@@ -61,11 +61,11 @@ async def sign_files(
         if not source_paths:
             raise HTTPException(status_code=400, detail="No valid files to sign.")
 
-        # Determine output directory.
-        output_directory: Path | None = None
-        if output_folder and output_folder != "in_place":
-            output_directory = Path(output_folder)
-            output_directory.mkdir(parents=True, exist_ok=True)
+        # Web uploads are temporary files. Use a separate temporary output
+        # directory for copy mode; the final download copy is stored below.
+        if output_folder not in ("in_place", "storage"):
+            raise HTTPException(status_code=400, detail="Unknown output mode.")
+        output_directory = work_dir / "signed" if output_folder == "storage" else None
 
         # Build and run the signing request.
         request = signing_service.SigningRequest(
@@ -120,10 +120,9 @@ async def sign_files(
     except SigningError as error:
         raise HTTPException(status_code=400, detail=str(error))
     finally:
-        # Clean up the temporary working directory.
-        for item in work_dir.iterdir():
-            item.unlink(missing_ok=True)
-        work_dir.rmdir()
+        # Copy mode adds a subdirectory, so clean up the whole work tree.
+        import shutil
+        shutil.rmtree(work_dir, ignore_errors=True)
 
 
 @router.get("/sign/download/{name}")

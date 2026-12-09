@@ -19,7 +19,7 @@ router = APIRouter(tags=["certificates"])
 
 @router.get("/certs/list")
 async def list_certificates() -> dict[str, Any]:
-    """List all stored certificates."""
+    """List stored certificates with metadata from their public certificates."""
 
     cert_dir = config.certificate_directory()
     items: list[dict[str, Any]] = []
@@ -28,12 +28,32 @@ async def list_certificates() -> dict[str, Any]:
         for pfx in sorted(cert_dir.glob("*.pfx")):
             crt = pfx.with_name(pfx.stem + ".crt")
             key = pfx.with_name(pfx.stem + ".key")
-            items.append({
+            item = {
                 "name": pfx.name,
                 "pfx": str(pfx),
                 "certificate": str(crt) if crt.exists() else None,
                 "private_key": str(key) if key.exists() else None,
-            })
+            }
+
+            if crt.exists():
+                try:
+                    bundle = certificates.load_public_bundle(crt, pfx)
+                except CertificateError:
+                    # Keep the file listed so the user can download or delete it.
+                    pass
+                else:
+                    item.update({
+                        "common_name": bundle.common_name,
+                        "subject": bundle.subject,
+                        "thumbprint": bundle.thumbprint,
+                        "fingerprint": bundle.fingerprint,
+                        "valid_from": bundle.not_valid_before.isoformat(),
+                        "valid_until": bundle.not_valid_after.isoformat(),
+                        "serial_number": bundle.serial_number,
+                        "expires_in_days": bundle.expires_in_days,
+                    })
+
+            items.append(item)
 
     return {"certificates": items}
 

@@ -8,6 +8,17 @@ import {
   downloadCertificate, deleteCertificate,
 } from "../api";
 
+function getErrorMessage(error, fallback) {
+  const detail = error.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((item) => (
+      typeof item === "string" ? item : item?.msg || fallback
+    )).join(" ");
+  }
+  return fallback;
+}
+
 export default function CertificatePage() {
   const [certs, setCerts] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -16,10 +27,10 @@ export default function CertificatePage() {
   const [activeTab, setActiveTab] = useState("create");
 
   const [createForm, setCreateForm] = useState({
-    common_name: "Signing Suite",
+    common_name: "Crazy Rabbit IT Services",
     organization: "",
     organizational_unit: "",
-    country: "",
+    country: "CA",
     days: 1095,
     key_size: 3072,
     password: "",
@@ -64,12 +75,12 @@ export default function CertificatePage() {
       const response = await createCertificate(formData);
       setSuccess("Certificate created successfully.");
       setCreateForm({
-        common_name: "Signing Suite", organization: "", organizational_unit: "",
-        country: "", days: 1095, key_size: 3072, password: "",
+        common_name: "Crazy Rabbit IT Services", organization: "", organizational_unit: "",
+        country: "CA", days: 1095, key_size: 3072, password: "",
       });
       await fetchCertificates();
     } catch (err) {
-      setError(err.response?.data?.detail || "Failed to create certificate.");
+      setError(getErrorMessage(err, "Failed to create certificate."));
     } finally {
       setLoading(false);
     }
@@ -93,7 +104,7 @@ export default function CertificatePage() {
       setImportPassword("");
       await fetchCertificates();
     } catch (err) {
-      setError(err.response?.data?.detail || "Failed to import certificate.");
+      setError(getErrorMessage(err, "Failed to import certificate."));
     } finally {
       setLoading(false);
     }
@@ -130,13 +141,24 @@ export default function CertificatePage() {
 
       <div className="mt-3">
         <div className="mb-3">
-          <Button onClick={() => setActiveTab("create")} className={`btn ${activeTab === "create" ? "btn-primary" : "btn-outline-primary"} me-2`}>
+          <Button
+            onClick={() => setActiveTab("create")}
+            variant={activeTab === "create" ? "primary" : "outline-primary"}
+            className="me-2"
+          >
             Create Self-Signed Certificate
           </Button>
-          <Button onClick={() => setActiveTab("import")} className={`btn ${activeTab === "import" ? "btn-primary" : "btn-outline-primary"} me-2`}>
+          <Button
+            onClick={() => setActiveTab("import")}
+            variant={activeTab === "import" ? "primary" : "outline-primary"}
+            className="me-2"
+          >
             Import Existing .pfx
           </Button>
-          <Button onClick={() => setActiveTab("manage")} className={`btn ${activeTab === "manage" ? "btn-primary" : "btn-outline-primary"}`}>
+          <Button
+            onClick={() => setActiveTab("manage")}
+            variant={activeTab === "manage" ? "primary" : "outline-primary"}
+          >
             Manage Certificates
           </Button>
         </div>
@@ -294,7 +316,7 @@ export default function CertificatePage() {
                 <Table striped bordered hover>
                   <thead>
                     <tr>
-                      <th>Subject</th>
+                      <th>Common Name</th>
                       <th>Thumbprint</th>
                       <th>Valid Until</th>
                       <th>Days Left</th>
@@ -304,10 +326,10 @@ export default function CertificatePage() {
                   <tbody>
                     {certs.map((cert) => (
                       <tr key={cert.name}>
-                        <td>{cert.subject || cert.name}</td>
-                        <td>{cert.thumbprint}</td>
-                        <td>{new Date(cert.valid_until).toLocaleDateString()}</td>
-                        <td>{cert.expires_in_days}</td>
+                        <td>{cert.common_name || cert.subject || cert.name}</td>
+                        <td>{cert.thumbprint || "Unavailable"}</td>
+                        <td>{cert.valid_until ? new Date(cert.valid_until).toLocaleDateString() : "Unknown"}</td>
+                        <td>{cert.expires_in_days ?? "Unknown"}</td>
                         <td>
                           <Button size="sm" variant="outline-primary" onClick={() => handleDownload(cert.name)}>
                             Download .pfx

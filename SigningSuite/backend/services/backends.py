@@ -9,6 +9,7 @@ Everything in this module is free of Qt so it can be tested on its own.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -181,14 +182,34 @@ def describe_failure(completed: subprocess.CompletedProcess) -> str:
 
     lines = [line.strip() for line in text.splitlines() if line.strip()]
 
+    # Translate common openssl/pkcs12 errors into plain language.
+    combined = " ".join(lines)
+    if "mac verify failure" in combined or "bad decrypt" in combined:
+        return "The certificate password is incorrect. Check the password for the .pfx file."
+    if "no certificate" in combined or "could not be opened" in combined:
+        return "The certificate file could not be read. Make sure it is a valid .pfx/.p12 file."
+
     return lines[-1] if lines else "the tool exited with code %s" % completed.returncode
 
 
 def parse_verify_output(output: str) -> dict:
     """Parse ``osslsigncode -verify`` output into a structured result.
 
+    ``osslsigncode`` prints the signer certificate details one field per
+    line, but the exact spacing differs between versions (for example
+    ``Issuer :`` versus ``Issuer:`` and ``notBefore :`` versus
+    ``Not Before :``).  Each field is therefore matched case-insensitively
+    with flexible whitespace around the colon.
+
+    The tool does not always print a literal ``signature is present`` line,
+    so the presence of signer-certificate details (subject/issuer/validity)
+    is also treated as proof that the file is signed.  An explicit
+    ``is not signed`` / ``not signed`` / ``no signature`` message still
+    wins and marks the file as unsigned.
+
     Returns a dict with keys: ``signed`` (bool), ``status`` (str),
-    ``subject`` (str), ``issuer`` (str), ``not_before`` (str), ``not_after`` (str).
+    ``subject`` (str), ``issuer`` (str), ``not_before`` (str),
+    ``not_after`` (str).
     """
 
     result: dict = {
@@ -200,19 +221,62 @@ def parse_verify_output(output: str) -> dict:
         "not_after": "",
     }
 
+    saw_signer_info = False
+
     for line in output.splitlines():
-        line = line.strip()
-        if line.lower().startswith("signature is present"):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        lower = stripped.lower()
+
+        # An unsigned file usually says so explicitly; honour that first.
+        if "not signed" in lower or "no signature" in lower or "is not signed" in lower:
+            result["signed"] = False
+            result["status"] = "Not signed"
+            continue
+
+        # Positive signals that a signature block is present.
+        if (
+            "signature is present" in lower
+            or "is signed" in lower
+            or "number of signatures" in lower
+            or "signer #" in lower
+            or "signing certificate" in lower
+        ):
             result["signed"] = True
             result["status"] = "Signature present"
-        elif "subject:" in line.lower():
-            result["subject"] = line.split(":", 1)[1].strip() if ":" in line else ""
-        elif "issuer:" in line.lower():
-            result["issuer"] = line.split(":", 1)[1].strip() if ":" in line else ""
-        elif "not before" in line.lower():
-            result["not_before"] = line.split(":", 1)[1].strip() if ":" in line else ""
-        elif "not after" in line.lower():
-            result["not_after"] = line.split(":", 1)[1].strip() if ":" in line else ""
+            saw_signer_info = True
+
+        match = re.match(r"subject\s*:\s*(.*)", stripped, re.IGNORECASE)
+        if match:
+            result["subject"] = match.group(1).strip()
+            saw_signer_info = True
+            continue
+
+        match = re.match(r"issuer\s*:\s*(.*)", stripped, re.IGNORECASE)
+        if match:
+            result["issuer"] = match.group(1).strip()
+            saw_signer_info = True
+            continue
+
+        match = re.match(r"not\s*before\s*:\s*(.*)", stripped, re.IGNORECASE)
+        if match:
+            result["not_before"] = match.group(1).strip()
+            saw_signer_info = True
+            continue
+
+        match = re.match(r"not\s*after\s*:\s*(.*)", stripped, re.IGNORECASE)
+        if match:
+            result["not_after"] = match.group(1).strip()
+            saw_signer_info = True
+            continue
+
+    # osslsigncode does not always print a literal "signature is present"
+    # line, but when it emits subject/issuer/validity details the file is
+    # signed.
+    if not result["signed"] and saw_signer_info:
+        result["signed"] = True
+        result["status"] = result["status"] or "Signature present"
 
     if not result["signed"]:
         result["status"] = "Not signed"

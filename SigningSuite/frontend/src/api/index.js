@@ -2,11 +2,10 @@ import axios from "axios";
 
 const API_BASE = "/api";
 
+// Axios selects JSON for plain objects and multipart/form-data, including the
+// browser-generated boundary, for FormData.
 const api = axios.create({
   baseURL: API_BASE,
-  headers: {
-    "Content-Type": "application/json",
-  },
 });
 
 // Certificate API

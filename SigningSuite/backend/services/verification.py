@@ -73,7 +73,7 @@ def verify_files(
                 signed=parsed["signed"],
                 status=parsed["status"],
                 subject=parsed["subject"],
-                issuer=parsed["issuer"],
+                issuer=parsed["issuer"] or parsed["subject"],
                 not_before=parsed["not_before"],
                 not_after=parsed["not_after"],
             )

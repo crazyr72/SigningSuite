@@ -58,6 +58,16 @@ class CertificateTests(unittest.TestCase):
 
         self.assertEqual(bundle.thumbprint, reloaded.thumbprint)
 
+    def test_public_certificate_can_be_described_without_the_pfx_password(self):
+        bundle = self.create()
+
+        public = certificates.load_public_bundle(bundle.certificate_path, bundle.pfx_path)
+
+        self.assertEqual(public.common_name, "Test Publisher")
+        self.assertEqual(public.thumbprint, bundle.thumbprint)
+        self.assertEqual(public.not_valid_after, bundle.not_valid_after)
+        self.assertEqual(public.pfx_path, bundle.pfx_path)
+
     def test_password_is_required(self):
         with self.assertRaises(certificates.CertificateError):
             self.create(password="")

@@ -21,8 +21,8 @@ sign.fergusons.club {
     @asset path /assets/*
     header @asset Cache-Control "public, max-age=31536000, immutable"
 
-    # The SPA calls /api for all backend routes.
-    handle_path /api/* {
+    # Preserve /api: FastAPI registers its routes with that prefix.
+    handle /api/* {
         reverse_proxy http://localhost:8030
     }
 
