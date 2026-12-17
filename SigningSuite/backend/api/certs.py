@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -58,17 +59,57 @@ async def list_certificates() -> dict[str, Any]:
     return {"certificates": items}
 
 
+def _resolve_certificate_filenames(certificate_name: str, common_name: str) -> tuple[str, str]:
+    """Choose safe .pfx and .crt filenames without overwriting existing certs by accident."""
+
+    cleaned = certificate_name.strip()
+    if cleaned:
+        if Path(cleaned).name != cleaned:
+            raise HTTPException(status_code=400, detail="Invalid certificate file name.")
+
+        stem = cleaned
+        for ext in (".pfx", ".p12", ".crt"):
+            if stem.lower().endswith(ext):
+                stem = stem[: -len(ext)]
+                break
+
+        if not stem or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", stem):
+            raise HTTPException(
+                status_code=400,
+                detail="Certificate file name may only contain letters, numbers, dots, hyphens, and underscores.",
+            )
+        return f"{stem}.pfx", f"{stem}.crt"
+
+    cert_dir = config.certificate_directory()
+    if not (cert_dir / config.DEFAULT_PFX_NAME).exists():
+        return config.DEFAULT_PFX_NAME, config.DEFAULT_CERTIFICATE_NAME
+
+    slug = re.sub(r"[^a-z0-9]+", "-", common_name.strip().lower()).strip("-") or "signing-suite"
+    candidate = slug
+    counter = 2
+    while (cert_dir / f"{candidate}.pfx").exists():
+        candidate = f"{slug}-{counter}"
+        counter += 1
+    return f"{candidate}.pfx", f"{candidate}.crt"
+
+
 @router.post("/certs/create")
 async def create_certificate(
     common_name: str = Form(...),
     password: str = Form(...),
     organization: str = Form(""),
     organizational_unit: str = Form(""),
+    locality: str = Form(""),
+    state: str = Form(""),
     country: str = Form(""),
+    email: str = Form(""),
+    certificate_name: str = Form(""),
     days: int = Form(config.DEFAULT_VALID_DAYS),
     key_size: int = Form(config.DEFAULT_KEY_SIZE),
 ) -> dict[str, Any]:
     """Create a self-signed code-signing certificate and store it."""
+
+    pfx_name, crt_name = _resolve_certificate_filenames(certificate_name, common_name)
 
     try:
         bundle = certificates.create_code_signing_certificate(
@@ -77,13 +118,19 @@ async def create_certificate(
             organization=organization,
             organizational_unit=organizational_unit,
             country=country,
+            state=state,
+            locality=locality,
+            email=email,
             days=days,
             key_size=key_size,
+            pfx_name=pfx_name,
+            certificate_name=crt_name,
         )
     except CertificateError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
     return {
+        "name": Path(bundle.pfx_path).name if bundle.pfx_path else pfx_name,
         "common_name": bundle.common_name,
         "subject": bundle.subject,
         "thumbprint": bundle.thumbprint,

@@ -67,6 +67,9 @@ def build_subject(
     organization: str = "",
     organizational_unit: str = "",
     country: str = "",
+    state: str = "",
+    locality: str = "",
+    email: str = "",
 ) -> x509.Name:
     """Build the certificate subject from the fields the form collects."""
 
@@ -85,11 +88,23 @@ def build_subject(
             x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, organizational_unit.strip())
         )
 
+    if locality.strip():
+        attributes.append(x509.NameAttribute(NameOID.LOCALITY_NAME, locality.strip()))
+
+    if state.strip():
+        attributes.append(x509.NameAttribute(NameOID.STATE_OR_PROVINCE_NAME, state.strip()))
+
     if country.strip():
         code = country.strip().upper()
         if len(code) != 2 or not code.isalpha():
             raise CertificateError("The country must be a two letter code, for example US or CA.")
         attributes.append(x509.NameAttribute(NameOID.COUNTRY_NAME, code))
+
+    if email.strip():
+        cleaned_email = email.strip()
+        if "@" not in cleaned_email or any(ch.isspace() for ch in cleaned_email):
+            raise CertificateError("Please enter a valid email address.")
+        attributes.append(x509.NameAttribute(NameOID.EMAIL_ADDRESS, cleaned_email))
 
     return x509.Name(attributes)
 
@@ -106,6 +121,9 @@ def create_code_signing_certificate(
     pfx_name: str = config.DEFAULT_PFX_NAME,
     certificate_name: str = config.DEFAULT_CERTIFICATE_NAME,
     write_private_key: bool = False,
+    state: str = "",
+    locality: str = "",
+    email: str = "",
 ) -> CertificateBundle:
     """Create a self-signed code-signing certificate and write it to disk."""
 
@@ -122,7 +140,15 @@ def create_code_signing_certificate(
     directory = Path(output_directory) if output_directory else config.certificate_directory()
     directory.mkdir(parents=True, exist_ok=True)
 
-    subject = build_subject(common_name, organization, organizational_unit, country)
+    subject = build_subject(
+        common_name=common_name,
+        organization=organization,
+        organizational_unit=organizational_unit,
+        country=country,
+        state=state,
+        locality=locality,
+        email=email,
+    )
 
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=key_size)
     public_key = private_key.public_key()

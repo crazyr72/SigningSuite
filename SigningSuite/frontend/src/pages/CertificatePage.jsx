@@ -19,6 +19,20 @@ function getErrorMessage(error, fallback) {
   return fallback;
 }
 
+const INITIAL_CREATE_FORM = {
+  common_name: "Crazy Rabbit IT Services",
+  organization: "",
+  organizational_unit: "",
+  locality: "Williams Lake",
+  state: "British Columbia",
+  country: "CA",
+  email: "",
+  certificate_name: "",
+  days: 1095,
+  key_size: 3072,
+  password: "",
+};
+
 export default function CertificatePage() {
   const [certs, setCerts] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -26,15 +40,7 @@ export default function CertificatePage() {
   const [success, setSuccess] = useState(null);
   const [activeTab, setActiveTab] = useState("create");
 
-  const [createForm, setCreateForm] = useState({
-    common_name: "Crazy Rabbit IT Services",
-    organization: "",
-    organizational_unit: "",
-    country: "CA",
-    days: 1095,
-    key_size: 3072,
-    password: "",
-  });
+  const [createForm, setCreateForm] = useState(INITIAL_CREATE_FORM);
 
   const [importModal, setImportModal] = useState(false);
   const [importFile, setImportFile] = useState(null);
@@ -67,17 +73,18 @@ export default function CertificatePage() {
     formData.append("password", createForm.password);
     formData.append("organization", createForm.organization);
     formData.append("organizational_unit", createForm.organizational_unit);
+    formData.append("locality", createForm.locality);
+    formData.append("state", createForm.state);
     formData.append("country", createForm.country);
+    formData.append("email", createForm.email);
+    formData.append("certificate_name", createForm.certificate_name);
     formData.append("days", String(createForm.days));
     formData.append("key_size", String(createForm.key_size));
 
     try {
       const response = await createCertificate(formData);
       setSuccess("Certificate created successfully.");
-      setCreateForm({
-        common_name: "Crazy Rabbit IT Services", organization: "", organizational_unit: "",
-        country: "CA", days: 1095, key_size: 3072, password: "",
-      });
+      setCreateForm(INITIAL_CREATE_FORM);
       await fetchCertificates();
     } catch (err) {
       setError(getErrorMessage(err, "Failed to create certificate."));
@@ -207,6 +214,28 @@ export default function CertificatePage() {
                 <Row className="mb-3">
                   <Col md="4">
                     <Form.Group className="mb-3">
+                      <Form.Label>City / Locality</Form.Label>
+                      <Form.Control
+                        type="text"
+                        placeholder="e.g. Williams Lake"
+                        value={createForm.locality}
+                        onChange={(e) => setCreateForm({ ...createForm, locality: e.target.value })}
+                      />
+                    </Form.Group>
+                  </Col>
+                  <Col md="4">
+                    <Form.Group className="mb-3">
+                      <Form.Label>State / Province</Form.Label>
+                      <Form.Control
+                        type="text"
+                        placeholder="e.g. British Columbia"
+                        value={createForm.state}
+                        onChange={(e) => setCreateForm({ ...createForm, state: e.target.value })}
+                      />
+                    </Form.Group>
+                  </Col>
+                  <Col md="4">
+                    <Form.Group className="mb-3">
                       <Form.Label>Country (2 letters)</Form.Label>
                       <Form.Control
                         type="text"
@@ -217,7 +246,36 @@ export default function CertificatePage() {
                       />
                     </Form.Group>
                   </Col>
-                  <Col md="4">
+                </Row>
+
+                <Row className="mb-3">
+                  <Col md="6">
+                    <Form.Group className="mb-3">
+                      <Form.Label>Email</Form.Label>
+                      <Form.Control
+                        type="email"
+                        placeholder="Optional"
+                        value={createForm.email}
+                        onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                      />
+                    </Form.Group>
+                  </Col>
+                  <Col md="6">
+                    <Form.Group className="mb-3">
+                      <Form.Label>Certificate File Name</Form.Label>
+                      <Form.Control
+                        type="text"
+                        placeholder="Optional (auto-named if blank)"
+                        value={createForm.certificate_name}
+                        onChange={(e) => setCreateForm({ ...createForm, certificate_name: e.target.value })}
+                      />
+                      <Form.Text>Saved as &lt;name&gt;.pfx and &lt;name&gt;.crt so multiple certificates stay separate.</Form.Text>
+                    </Form.Group>
+                  </Col>
+                </Row>
+
+                <Row className="mb-3">
+                  <Col md="6">
                     <Form.Group className="mb-3">
                       <Form.Label>Valid For (days)</Form.Label>
                       <Form.Control
@@ -229,7 +287,7 @@ export default function CertificatePage() {
                       />
                     </Form.Group>
                   </Col>
-                  <Col md="4">
+                  <Col md="6">
                     <Form.Group className="mb-3">
                       <Form.Label>Key Size (bits)</Form.Label>
                       <Form.Select

@@ -70,6 +70,60 @@ class CertsListTests(unittest.TestCase):
         self.assertGreaterEqual(item["expires_in_days"], 29)
         self.assertLessEqual(item["expires_in_days"], 30)
 
+    def test_create_certificate_supports_location_email_and_non_overwriting_names(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            with (
+                mock.patch(
+                    "backend.api.certs.config.certificate_directory",
+                    return_value=directory,
+                ),
+                mock.patch(
+                    "backend.services.certificates.config.certificate_directory",
+                    return_value=directory,
+                ),
+            ):
+                first = self.client.post("/api/certs/create", data={
+                    "common_name": "Crazy Rabbit IT Services",
+                    "password": "Correct-Horse-1",
+                    "locality": "Williams Lake",
+                    "state": "British Columbia",
+                    "country": "CA",
+                    "email": "admin@example.com",
+                })
+                self.assertEqual(first.status_code, 200, first.text)
+                self.assertIn("L=Williams Lake", first.json()["subject"])
+                self.assertIn("ST=British Columbia", first.json()["subject"])
+                self.assertIn("admin@example.com", first.json()["subject"])
+                self.assertEqual(first.json()["name"], "signing-suite.pfx")
+
+                # Creating a second cert with blank filename auto-names instead of overwriting
+                second = self.client.post("/api/certs/create", data={
+                    "common_name": "Crazy Rabbit IT Services",
+                    "password": "Correct-Horse-1",
+                })
+                self.assertEqual(second.status_code, 200, second.text)
+                self.assertEqual(second.json()["name"], "crazy-rabbit-it-services.pfx")
+
+                # Explicit custom filename
+                third = self.client.post("/api/certs/create", data={
+                    "common_name": "Custom Publisher",
+                    "password": "Correct-Horse-1",
+                    "certificate_name": "custom-cert.pfx",
+                })
+                self.assertEqual(third.status_code, 200, third.text)
+                self.assertEqual(third.json()["name"], "custom-cert.pfx")
+
+                invalid = self.client.post("/api/certs/create", data={
+                    "common_name": "Bad Name",
+                    "password": "Correct-Horse-1",
+                    "certificate_name": "../bad",
+                })
+                self.assertEqual(invalid.status_code, 400)
+
+                listed = self.client.get("/api/certs/list").json()["certificates"]
+                self.assertEqual(len(listed), 3)
+
 
 class SignApiTests(unittest.TestCase):
     def setUp(self):

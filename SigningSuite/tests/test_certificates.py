@@ -85,6 +85,21 @@ class CertificateTests(unittest.TestCase):
         self.assertIn("O=Example Ltd", bundle.subject)
         self.assertIn("C=CA", bundle.subject)
 
+    def test_subject_carries_state_locality_and_email(self):
+        bundle = self.create(
+            state="British Columbia",
+            locality="Williams Lake",
+            email="dev@example.com",
+        )
+
+        self.assertIn("ST=British Columbia", bundle.subject)
+        self.assertIn("L=Williams Lake", bundle.subject)
+        self.assertIn("dev@example.com", bundle.subject)
+
+    def test_invalid_email_is_rejected(self):
+        with self.assertRaises(certificates.CertificateError):
+            self.create(email="not-an-email")
+
     def test_country_must_be_two_letters(self):
         with self.assertRaises(certificates.CertificateError):
             self.create(country="Canada")
