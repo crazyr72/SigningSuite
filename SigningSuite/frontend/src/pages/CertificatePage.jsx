@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   Container, Row, Col, Card, Form, Button, Table, Alert,
   Modal, Tab, Spinner,
@@ -21,8 +21,8 @@ function getErrorMessage(error, fallback) {
 
 const INITIAL_CREATE_FORM = {
   common_name: "Crazy Rabbit IT Services",
-  organization: "",
-  organizational_unit: "",
+  organization: "Crazy Rabbit IT Services",
+  organizational_unit: "Software Development",
   locality: "Williams Lake",
   state: "British Columbia",
   country: "CA",
