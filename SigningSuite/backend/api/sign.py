@@ -17,37 +17,76 @@ from ..services.signing import SigningError
 router = APIRouter(tags=["signing"])
 
 
+def _resolve_stored_certificate(certificate_name: str) -> Path:
+    """Resolve a stored certificate filename safely inside the certificate directory."""
+
+    cleaned = certificate_name.strip()
+    if not cleaned or Path(cleaned).name != cleaned:
+        raise HTTPException(status_code=400, detail="Invalid certificate name.")
+
+    cert_dir = config.certificate_directory().resolve()
+    candidate = (cert_dir / cleaned).resolve()
+    if candidate.parent != cert_dir:
+        raise HTTPException(status_code=400, detail="Invalid certificate name.")
+
+    if candidate.suffix.lower() not in (".pfx", ".p12"):
+        raise HTTPException(status_code=400, detail="Certificate must be a .pfx or .p12 file.")
+
+    if not candidate.exists() or not candidate.is_file():
+        raise HTTPException(status_code=404, detail="Selected certificate was not found.")
+
+    return candidate
+
+
 @router.post("/sign")
 async def sign_files(
     files: list[UploadFile] = File(...),
-    pfx_file: UploadFile = File(...),
+    pfx_file: UploadFile | None = File(None),
+    certificate_name: str = Form(""),
     password: str = Form(...),
     timestamp_url: str = Form(""),
     output_folder: str = Form("in_place"),
 ) -> dict[str, Any]:
-    """Sign uploaded files with an uploaded .pfx certificate.
+    """Sign uploaded files with an uploaded or stored .pfx certificate.
 
-    The .pfx is saved temporarily, used for signing, then deleted. Signed files
-    are written to the storage directory and can be downloaded individually.
+    An uploaded .pfx is saved temporarily, used for signing, then deleted.
+    Signed files are written to the storage directory and can be downloaded
+    individually.
     """
 
     if not files:
         raise HTTPException(status_code=400, detail="No files provided.")
 
-    if not pfx_file.filename:
-        raise HTTPException(status_code=400, detail="No certificate file provided.")
+    has_upload = pfx_file is not None and bool(pfx_file.filename)
+    stored_name = certificate_name.strip()
 
-    pfx_suffix = Path(pfx_file.filename).suffix.lower()
-    if pfx_suffix not in (".pfx", ".p12"):
-        raise HTTPException(status_code=400, detail="Certificate must be a .pfx or .p12 file.")
+    if not has_upload and not stored_name:
+        raise HTTPException(
+            status_code=400,
+            detail="Choose a .pfx certificate file or select a stored certificate.",
+        )
+
+    stored_pfx_path: Path | None = None
+    if has_upload:
+        assert pfx_file is not None and pfx_file.filename is not None
+        pfx_suffix = Path(pfx_file.filename).suffix.lower()
+        if pfx_suffix not in (".pfx", ".p12"):
+            raise HTTPException(status_code=400, detail="Certificate must be a .pfx or .p12 file.")
+    else:
+        stored_pfx_path = _resolve_stored_certificate(stored_name)
 
     # Save uploaded files to a temporary working directory.
     work_dir = Path(tempfile.mkdtemp(prefix="signing-suite-sign-"))
 
     try:
-        # Save the PFX.
-        pfx_path = work_dir / pfx_file.filename
-        pfx_path.write_bytes(await pfx_file.read())
+        # Resolve the PFX path (uploaded into work_dir, or existing stored file).
+        if has_upload:
+            assert pfx_file is not None and pfx_file.filename is not None
+            pfx_path = work_dir / Path(pfx_file.filename).name
+            pfx_path.write_bytes(await pfx_file.read())
+        else:
+            assert stored_pfx_path is not None
+            pfx_path = stored_pfx_path
 
         # Save each file to sign.
         source_paths: list[Path] = []

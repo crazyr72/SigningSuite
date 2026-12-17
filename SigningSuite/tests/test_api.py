@@ -114,6 +114,71 @@ class SignApiTests(unittest.TestCase):
         self.assertEqual(download.status_code, 200)
         self.assertEqual(download.content, b"MZ program")
 
+    def test_signing_with_stored_certificate_name(self):
+        from backend.services.signing import SigningResult
+
+        captured = {}
+
+        def fake_sign(request):
+            captured["request"] = request
+            source = Path(request.files[0])
+            return [SigningResult(source, source, True, "Signed")]
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cert_dir = root / "certs"
+            cert_dir.mkdir()
+            stored_pfx = cert_dir / "signing-suite.pfx"
+            stored_pfx.write_bytes(b"pfx-bytes")
+            storage = root / "storage"
+
+            with (
+                mock.patch("backend.api.sign.config.certificate_directory", return_value=cert_dir),
+                mock.patch("backend.api.sign.config.STORAGE_DIR", storage),
+                mock.patch("backend.api.sign.signing_service.sign_files", side_effect=fake_sign),
+            ):
+                response = self.client.post(
+                    "/api/sign",
+                    data={
+                        "certificate_name": "signing-suite.pfx",
+                        "password": "secret",
+                        "output_folder": "in_place",
+                    },
+                    files=[
+                        ("files", ("program.exe", b"MZ program", "application/octet-stream")),
+                    ],
+                )
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertTrue(stored_pfx.exists())
+
+        self.assertEqual(Path(captured["request"].pfx_path), stored_pfx.resolve())
+        self.assertTrue(response.json()["files"][0]["succeeded"])
+
+    def test_signing_rejects_missing_or_traversal_certificate_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            cert_dir = Path(temporary)
+            with mock.patch("backend.api.sign.config.certificate_directory", return_value=cert_dir):
+                missing_both = self.client.post(
+                    "/api/sign",
+                    data={"password": "secret"},
+                    files=[("files", ("program.exe", b"MZ program", "application/octet-stream"))],
+                )
+                self.assertEqual(missing_both.status_code, 400)
+
+                traversal = self.client.post(
+                    "/api/sign",
+                    data={"certificate_name": "../outside.pfx", "password": "secret"},
+                    files=[("files", ("program.exe", b"MZ program", "application/octet-stream"))],
+                )
+                self.assertEqual(traversal.status_code, 400)
+
+                not_found = self.client.post(
+                    "/api/sign",
+                    data={"certificate_name": "missing.pfx", "password": "secret"},
+                    files=[("files", ("program.exe", b"MZ program", "application/octet-stream"))],
+                )
+                self.assertEqual(not_found.status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
