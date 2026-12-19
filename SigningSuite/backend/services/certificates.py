@@ -386,28 +386,3 @@ def describe_bundle(bundle: CertificateBundle) -> str:
         lines.append("Private key:  %s" % bundle.private_key_path)
 
     return "\n".join(lines)
-
-    private_key_path = None
-
-    if write_private_key:
-        private_key_path = directory / (Path(pfx_name).stem + ".key")
-        private_key_path.write_bytes(
-            private_key.private_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PrivateFormat.PKCS8,
-                encryption_algorithm=serialization.BestAvailableEncryption(password_bytes),
-            )
-        )
-
-    return CertificateBundle(
-        subject=certificate_subject(certificate),
-        common_name=common_name.strip(),
-        thumbprint=certificate_thumbprint(certificate),
-        fingerprint=certificate_fingerprint(certificate),
-        not_valid_before=certificate.not_valid_before_utc,
-        not_valid_after=certificate.not_valid_after_utc,
-        serial_number=format(certificate.serial_number, "X"),
-        pfx_path=pfx_path,
-        certificate_path=certificate_path,
-        private_key_path=private_key_path,
-    )

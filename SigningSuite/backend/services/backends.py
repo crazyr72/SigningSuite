@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+OSSLSIGNCODE_PATH = "osslsigncode"
+
 
 class SigningError(RuntimeError):
     """Raised when a file cannot be signed or verified, or a tool cannot be found."""
@@ -34,6 +36,8 @@ class Backend:
 
     def describe(self) -> str:
         """Return a single line suitable for the diagnostics dialog."""
+
+        return "%s: available=%s" % (self.label, self.available)
 
 
 
@@ -97,7 +101,10 @@ def supports_https_timestamps(preferred: str = "auto") -> bool:
     ``osslsigncode`` accepts both ``http://`` and ``https://`` timestamp servers.
     """
 
-
+    try:
+        return resolve_backend(preferred).key == OSSLSIGNCODE
+    except SigningError:
+        return True
 
 def build_osslsigncode_sign_command(
     executable: Path,
@@ -281,11 +288,8 @@ def parse_verify_output(output: str) -> dict:
     if not result["signed"]:
         result["status"] = "Not signed"
 
+
     return result
-    try:
-        return resolve_backend(preferred).key == OSSLSIGNCODE
-    except SigningError:
-        return True
 
 
 def quote_literal(value: str) -> str:
