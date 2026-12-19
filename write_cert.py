@@ -1,0 +1,1 @@
+lines.append('import { useState, useEffect } from "react";')
